@@ -96,9 +96,14 @@ class AdminProjectListView(ListAPIView):
     permission_classes = [IsOrgAdmin]
 
     def get_queryset(self):
+        user = self.request.user
         queryset = Project.objects.select_related('startup__user').order_by(
             '-created_at'
         )
+
+        if not user.is_superuser:
+            # Org admin can only see projects of their associated startup
+            queryset = queryset.filter(startup=user.associated_startup)
 
         status_param = self.request.query_params.get('status')
         visibility = self.request.query_params.get('visibility')
@@ -130,6 +135,13 @@ class AdminProjectListView(ListAPIView):
 class AdminProjectModerationViewSet(viewsets.GenericViewSet):
     queryset = Project.objects.select_related('startup__user').all()
     permission_classes = [IsOrgAdmin]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = super().get_queryset()
+        if user.is_authenticated and not user.is_superuser:
+            return qs.filter(startup=user.associated_startup)
+        return qs
 
     @action(detail=True, methods=['patch'], url_path='moderate')
     def moderate(self, request, *_args, **_kwargs):

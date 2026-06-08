@@ -16,6 +16,13 @@ class User(AbstractUser):
         default=False,
         help_text="Designates whether this user can manage the organization's projects.",
     )
+    associated_startup = models.ForeignKey(
+        'startups.StartupProfile',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='org_admins',
+    )
     is_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

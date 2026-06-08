@@ -124,6 +124,38 @@ class ProjectAPITests(APITestCase):
         response = self.client.patch(self.detail_url, {'title': 'Hacked Title'})
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_update_allowed_for_associated_org_admin(self):
+        org_admin = User.objects.create_user(
+            username='org_admin_user',
+            email='org@test.com',
+            is_org_admin=True,
+            associated_startup=self.profile,
+        )
+        self.client.force_authenticate(user=org_admin)
+
+        response = self.client.patch(self.detail_url, {'title': 'Admin Update'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.title, 'Admin Update')
+
+    def test_update_denied_for_non_associated_org_admin(self):
+        other_startup = StartupProfile.objects.create(
+            user=User.objects.create_user(
+                username='other_owner', email='other@owner.com'
+            ),
+            company_name='Other Startup',
+        )
+        org_admin = User.objects.create_user(
+            username='wrong_org_admin',
+            email='wrong@org.com',
+            is_org_admin=True,
+            associated_startup=other_startup,
+        )
+        self.client.force_authenticate(user=org_admin)
+
+        response = self.client.patch(self.detail_url, {'title': 'Unauthorized Update'})
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_private_project_visibility(self):
         private_project = Project.objects.create(
             startup=self.profile,
@@ -200,12 +232,6 @@ class ProjectAPITests(APITestCase):
 
 class AdminProjectModerationTests(APITestCase):
     def setUp(self):
-        self.org_admin = User.objects.create_user(
-            username='org_admin',
-            email='orgadmin@test.com',
-            password='StrongPassword123!',
-            is_org_admin=True,
-        )
         self.superadmin = User.objects.create_user(
             username='super',
             email='super@test.com',
@@ -220,6 +246,13 @@ class AdminProjectModerationTests(APITestCase):
         )
         self.startup = StartupProfile.objects.create(
             user=self.startup_user, company_name='Test Startup'
+        )
+        self.org_admin = User.objects.create_user(
+            username='org_admin',
+            email='orgadmin@test.com',
+            password='StrongPassword123!',
+            is_org_admin=True,
+            associated_startup=self.startup,
         )
         self.project = Project.objects.create(
             startup=self.startup,
@@ -247,6 +280,26 @@ class AdminProjectModerationTests(APITestCase):
         response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
+    def test_org_admin_cannot_moderate_other_startup_project(self):
+        other_startup = StartupProfile.objects.create(
+            user=User.objects.create_user(
+                username='other_owner2', email='other2@owner.com'
+            ),
+            company_name='Other Startup 2',
+        )
+        other_project = Project.objects.create(
+            startup=other_startup,
+            title='Other Project',
+            target_amount=1000,
+        )
+        other_moderate_url = f'/api/admin/projects/{other_project.id}/moderate/'
+
+        self.client.force_authenticate(user=self.org_admin)
+        response = self.client.patch(
+            other_moderate_url, {'action': 'approve'}, format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_superadmin_can_moderate_project(self):
         self.client.force_authenticate(user=self.superadmin)

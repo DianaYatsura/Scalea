@@ -10,6 +10,8 @@ class UserAdmin(admin.ModelAdmin):
         'email',
         'is_startup',
         'is_investor',
+        'is_org_admin',
+        'associated_startup',
         'is_verified',
         'is_active',
     )

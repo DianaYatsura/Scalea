@@ -34,6 +34,7 @@ class RegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, min_length=8)
     role = serializers.ChoiceField(choices=['startup', 'investor', 'org_admin'])
     company_name = serializers.CharField(required=False, allow_blank=True, default='')
+    startup_id = serializers.IntegerField(required=False, allow_null=True)
     short_pitch = serializers.CharField(required=False, allow_blank=True, default='')
     website = serializers.URLField(required=False, allow_blank=True, default='')
     bio = serializers.CharField(required=False, allow_blank=True, default='')
@@ -118,6 +119,22 @@ class RegisterSerializer(serializers.Serializer):
                     'investment_focus': data.get('investment_focus', ''),
                 },
             )
+        elif role == 'org_admin':
+            startup_id = data.get('startup_id')
+
+            if startup_id:
+                try:
+                    startup = StartupProfile.objects.get(id=startup_id)
+                    user.associated_startup = startup
+                    user.save(update_fields=['associated_startup'])
+                except StartupProfile.DoesNotExist:
+                    raise serializers.ValidationError(
+                        {'startup_id': 'Startup with this ID does not exist.'}
+                    ) from None
+            else:
+                raise serializers.ValidationError(
+                    {'startup_id': 'startup_id is required for org_admin.'}
+                )
 
     def send_verification_email(self, user):
         # TODO(i-taras): Implement actual SMTP dispatch & activation token logic [#99]

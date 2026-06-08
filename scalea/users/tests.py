@@ -81,13 +81,76 @@ class RegistrationAPITests(TestCase):
             InvestorProfile.objects.filter(user__email='investor@example.com').exists()
         )
 
+    def test_org_admin_registration_requires_startup_id(self):
+        # Test without startup_id
+        response = self.client.post(
+            self.url,
+            {
+                'email': 'failed-org-admin@example.com',
+                'password': 'StrongPassword123!',
+                'role': 'org_admin',
+            },
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('startup_id', response.data)
+
+    def test_org_admin_registration_fails_with_company_name_only(self):
+        response = self.client.post(
+            self.url,
+            {
+                'email': 'failed-org-admin-name@example.com',
+                'password': 'StrongPassword123!',
+                'role': 'org_admin',
+                'company_name': 'Should Fail',
+            },
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('startup_id', response.data)
+
+    def test_org_admin_registration_with_existing_startup(self):
+        # Create an existing startup first
+        startup_user = User.objects.create_user(
+            email='owner@example.com',
+            username='owner@example.com',
+            password='Password123!',
+        )
+        startup = StartupProfile.objects.create(
+            user=startup_user, company_name='Existing Corp'
+        )
+
+        response = self.client.post(
+            self.url,
+            {
+                'email': 'assoc-org-admin@example.com',
+                'password': 'StrongPassword123!',
+                'role': 'org_admin',
+                'startup_id': startup.id,
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        user = User.objects.get(email='assoc-org-admin@example.com')
+        self.assertTrue(user.is_org_admin)
+        self.assertEqual(user.associated_startup, startup)
+
     def test_org_admin_registration_sends_pending_approval_email(self):
+        # Create an existing startup first
+        startup_user = User.objects.create_user(
+            email='owner2@example.com',
+            username='owner2@example.com',
+            password='Password123!',
+        )
+        startup = StartupProfile.objects.create(
+            user=startup_user, company_name='Another Corp'
+        )
+
         response = self.client.post(
             self.url,
             {
                 'email': 'new-org-admin@example.com',
                 'password': 'StrongPassword123!',
                 'role': 'org_admin',
+                'startup_id': startup.id,
             },
         )
 
